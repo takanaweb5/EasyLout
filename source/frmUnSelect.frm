@@ -1,7 +1,7 @@
 VERSION 5.00
 Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} frmUnSelect 
    Caption         =   "選択してください"
-   ClientHeight    =   2484
+   ClientHeight    =   2832
    ClientLeft      =   108
    ClientTop       =   336
    ClientWidth     =   4668
@@ -13,6 +13,7 @@ Attribute VB_GlobalNameSpace = False
 Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
+
 Option Explicit
 
 '領域の取消し画面のモード
@@ -22,6 +23,7 @@ Public Enum EUnselectMode
     E_Union     '追加
     E_Intersect '絞り込み
     E_Merge    '結合セルのみ選択
+    E_KEY
 End Enum
 
 Private lngReferenceStyle As Long
@@ -30,6 +32,102 @@ Private blnCheck As Boolean
 
 Private strLastSheet   As String '前回の領域の復元用
 Private strLastAddress As String '前回の領域の復元用
+
+'*****************************************************************************
+'[イベント]　選択範囲変更選択時のKeyDownイベント
+'[ 概  要 ]　カーソルキーで選択範囲を移動やサイズ変更する
+'*****************************************************************************
+Private Sub Frame_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    Dim Areas As Areas
+    Dim newRanges() As Range
+    Dim i As Long
+    Dim newRng As Range
+    
+    Set Areas = Selection.Areas
+    ReDim newRanges(1 To Areas.Count)
+    
+    ' 各範囲を処理して新しい Range を取り出す
+    For i = 1 To Areas.Count
+        Set newRanges(i) = ProcessOneArea(Areas(i), KeyCode, Shift)
+    Next
+    
+    ' 全範囲を Union して選択し直す
+    For i = 1 To Areas.Count
+        Set newRng = UnionRange(newRng, newRanges(i))
+    Next i
+    newRng.Select
+End Sub
+
+
+'========================================================
+' 1つの選択範囲（単一矩形）に対して、移動／リサイズを行う
+'========================================================
+Private Function ProcessOneArea(ByVal rng As Range, _
+                                ByVal KeyCode As Integer, _
+                                ByVal Shift As Integer) As Range
+    Dim lngTop As Long
+    Dim lngLeft As Long
+    Dim lngBottom As Long
+    Dim lngRight As Long
+    
+    ' 範囲位置の取得
+    lngTop = rng.row
+    lngBottom = rng.row + rng.Rows.Count - 1
+    lngLeft = rng.Column
+    lngRight = rng.Column + rng.Columns.Count - 1
+    
+    '----- 移動 or サイズ変更 -----
+    Select Case Shift
+    Case 0
+        ' 移動
+        Select Case KeyCode
+        Case vbKeyLeft
+            lngLeft = lngLeft - 1: lngRight = lngRight - 1
+        Case vbKeyRight
+            lngLeft = lngLeft + 1: lngRight = lngRight + 1
+        Case vbKeyUp
+            lngTop = lngTop - 1: lngBottom = lngBottom - 1
+        Case vbKeyDown
+            lngTop = lngTop + 1: lngBottom = lngBottom + 1
+        End Select
+        
+    Case 1
+        ' サイズ変更
+        If GetKeyState(vbKeyZ) < 0 Then
+            ' Shift + Z → 左上を動かす
+            Select Case KeyCode
+            Case vbKeyLeft:  lngLeft = lngLeft - 1
+            Case vbKeyRight: lngLeft = lngLeft + 1
+            Case vbKeyUp:    lngTop = lngTop - 1
+            Case vbKeyDown:  lngTop = lngTop + 1
+            End Select
+        Else
+            ' Shiftのみ → 右下を動かす
+            Select Case KeyCode
+            Case vbKeyLeft:  lngRight = lngRight - 1
+            Case vbKeyRight: lngRight = lngRight + 1
+            Case vbKeyUp:    lngBottom = lngBottom - 1
+            Case vbKeyDown:  lngBottom = lngBottom + 1
+            End Select
+        End If
+        
+    Case Else
+        ' Ctrl, Alt が混じる等 → 無視
+        Set ProcessOneArea = rng
+        Exit Function
+    End Select
+    
+    '----- チェック -----
+    If (lngLeft <= lngRight And lngTop <= lngBottom) And _
+       (1 <= lngLeft And lngRight <= Columns.Count) And _
+       (1 <= lngTop And lngBottom <= Rows.Count) Then
+       
+        Set ProcessOneArea = Range(Cells(lngTop, lngLeft), Cells(lngBottom, lngRight))
+    Else
+        ' 範囲外に出る場合は元の範囲を返す
+        Set ProcessOneArea = rng
+    End If
+End Function
 
 '*****************************************************************************
 '[イベント]　各種マウス操作時
@@ -187,6 +285,17 @@ Private Sub chkMerge_Click()
     End If
 End Sub
 
+Private Sub chkKey_Click()
+    If blnCheck = True Then
+        Exit Sub
+    End If
+    If chkKey.Value = True Then
+        Call ChangeMode(E_KEY)
+    Else
+        Call ChangeMode(E_Unselect)
+    End If
+End Sub
+
 '*****************************************************************************
 '[概要] モードを変更する
 '[引数] モードタイプ
@@ -204,6 +313,8 @@ Private Sub ChangeMode(ByVal enmModeType As EUnselectMode)
         lblTitle.Caption = "マウスで選択を反転させたい領域を選択してください"
     Case E_Merge
         lblTitle.Caption = "結合セルのみを選択します"
+    Case E_KEY
+        lblTitle.Caption = "カーソルキーで選択範囲のサイズを変更"
     End Select
     
     blnCheck = True
@@ -212,11 +323,15 @@ Private Sub ChangeMode(ByVal enmModeType As EUnselectMode)
     chkIntersect.Value = (enmModeType = E_Intersect)
     chkReverse.Value = (enmModeType = E_Reverse)
     chkMerge.Value = (enmModeType = E_Merge)
- 
+    chkMerge.Value = (enmModeType = E_Merge)
+    chkKey.Value = (enmModeType = E_KEY)
     blnCheck = False
     
     If enmModeType = E_Merge Then
         RefEdit.Enabled = False
+    ElseIf enmModeType = E_KEY Then
+        RefEdit.Enabled = False
+        Call Frame.SetFocus
     Else
         RefEdit.Enabled = True
         Call RefEdit.SetFocus
@@ -240,6 +355,7 @@ Private Sub UserForm_Initialize()
     '呼び元に通知する
     blnFormLoad = True
 End Sub
+
 
 '*****************************************************************************
 '[イベント]　UserForm_Terminate
@@ -323,6 +439,8 @@ Public Property Get Mode() As EUnselectMode
         Mode = E_Union
     Case chkMerge.Value
         Mode = E_Merge
+    Case chkKey.Value
+        Mode = E_KEY
     Case Else
         Mode = E_Unselect
     End Select

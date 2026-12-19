@@ -903,6 +903,9 @@ On Error GoTo ErrHandle
     Case E_Merge    '結合セルのみ選択
         Set objRange = ArrangeRange(GetMergeRange(objSelection))
         Set objRange = ReSelectRange(objSelection, objRange)
+    Case E_KEY    'カーソルキーで選択範囲を変更
+        Set objRange = objSelection
+        Set objRange = ReSelectRange(objSelection, objRange)
     Case E_Union     '追加
         Dim strAddress As String
         strAddress = objSelection.Address(False, False) & "," & objUnSelect.Address(False, False)
@@ -1419,7 +1422,7 @@ Private Sub ChangeTextboxToCell(ByRef objTextbox As Shape, ByRef objRange As Ran
     Call objRange.Merge
     
     '文字列の設定
-    objRange(1).Value = objTextbox.TextFrame2.TextRange.Text
+    objRange(1, 1).Value = objTextbox.TextFrame2.TextRange.Text
     
     '縦書き or 横書き
     Select Case objTextbox.TextFrame2.Orientation
@@ -1674,8 +1677,8 @@ Private Function ChangeCellToTextbox(ByRef objRange As Range) As Shape
         .Weight = DPIRatio
         .DashStyle = msoLineSolid
         .Style = msoLineSingle
-        .ForeColor.Rgb = 0
-        .BackColor.Rgb = Rgb(255, 255, 255)
+        .ForeColor.RGB = 0
+        .BackColor.RGB = RGB(255, 255, 255)
     End With
     With objRange
         If .Borders(xlEdgeTop).LineStyle = xlNone Or _
@@ -1767,8 +1770,8 @@ Private Function ChangeCommentToTextbox(ByRef objCell As Range) As Shape
         .Weight = DPIRatio
         .DashStyle = msoLineSolid
         .Style = msoLineSingle
-        .ForeColor.Rgb = 0
-        .BackColor.Rgb = Rgb(255, 255, 255)
+        .ForeColor.RGB = 0
+        .BackColor.RGB = RGB(255, 255, 255)
         .Visible = msoTrue
     End With
     
